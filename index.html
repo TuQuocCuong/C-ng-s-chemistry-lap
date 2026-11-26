@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Valence — Interactive Chemistry Workbench</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link" id="skip-link">Skip to main workbench</a>
+
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+            <polygon points="12 2 20.66 7 20.66 17 12 22 3.34 17 3.34 7" />
+            <circle cx="12" cy="12" r="4" />
+          </svg>
+        </div>
+        <div>
+          <h1>Valence</h1>
+          <div class="brand-tag" id="brand-tag">Interactive Chemistry Workbench</div>
+        </div>
+      </div>
+
+      <nav id="main-nav" aria-label="Chemistry modules">
+        <div class="nav-tabs" id="main-tablist" role="tablist" aria-label="Workbench tabs">
+          <button type="button" role="tab" id="tab-periodic" aria-controls="panel-periodic" aria-selected="true" tabindex="0" class="tab-btn is-active" data-tab="periodic">
+            Periodic Table
+          </button>
+          <button type="button" role="tab" id="tab-molecule" aria-controls="panel-molecule" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="molecule">
+            Molecule Studio
+          </button>
+          <button type="button" role="tab" id="tab-equations" aria-controls="panel-equations" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="equations">
+            Equations &amp; Stoichiometry
+          </button>
+          <button type="button" role="tab" id="tab-titration" aria-controls="panel-titration" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="titration">
+            Titration &amp; pH Lab
+          </button>
+        </div>
+      </nav>
+
+      <div class="header-actions">
+        <label for="lang-select" id="lang-label" class="sr-only">Language</label>
+        <select id="lang-select" class="lang-select" aria-label="Language">
+          <option value="en">English</option>
+          <option value="vi">Tiếng Việt</option>
+        </select>
+        <button type="button" id="theme-toggle" class="btn btn-secondary" aria-pressed="false">Dark Lab</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="app-main">
+    <section id="panel-periodic" role="tabpanel" aria-labelledby="tab-periodic" class="tab-panel is-active"></section>
+    <section id="panel-molecule" role="tabpanel" aria-labelledby="tab-molecule" class="tab-panel" hidden></section>
+    <section id="panel-equations" role="tabpanel" aria-labelledby="tab-equations" class="tab-panel" hidden></section>
+    <section id="panel-titration" role="tabpanel" aria-labelledby="tab-titration" class="tab-panel" hidden></section>
+  </main>
+
+  <footer class="app-footer">
+    <span id="footer-left">Valence Chemistry Workbench · 118 IUPAC elements · Exact rational RREF equation balancer · Charge-balance pH solver</span>
+    <span id="footer-right">100% client-side · Zero external dependencies</span>
+  </footer>
+
+  <script defer src="src/data/elements.js"></script>
+  <script defer src="src/data/i18n.js"></script>
+  <script defer src="src/engine/chemistry.js"></script>
+  <script defer src="src/views/periodicTable.js"></script>
+  <script defer src="src/views/moleculeStudio.js"></script>
+  <script defer src="src/views/equationLab.js"></script>
+  <script defer src="src/views/titrationLab.js"></script>
+  <script defer src="src/app.js"></script>
+</body>
+</html>

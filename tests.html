@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Valence Chemistry Engine — Automated Test Suite</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; background: #F8FAFC; color: #0F172A; }
+    .summary { padding: 14px 16px; border-radius: 10px; font-weight: 700; margin-bottom: 16px; }
+    .pass { background: #ECFDF5; color: #065F46; border: 1px solid #6EE7B7; }
+    .fail { background: #FEF2F2; color: #991B1B; border: 1px solid #FCA5A5; }
+    ul { list-style: none; padding: 0; }
+    li { padding: 8px 12px; border-bottom: 1px solid #E2E8F0; font-family: Consolas, monospace; font-size: 0.9rem; }
+    li.ok::before { content: "PASS "; color: #059669; font-weight: 800; }
+    li.err::before { content: "FAIL "; color: #DC2626; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <h1>Valence Engine Verification Tests</h1>
+  <div id="summary" class="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script defer src="src/data/elements.js"></script>
+  <script defer src="src/data/i18n.js"></script>
+  <script defer src="src/engine/chemistry.js"></script>
+  <script defer>
+    window.addEventListener('DOMContentLoaded', function () {
+      const results = [];
+      function test(name, fn) {
+        try {
+          fn();
+          results.push({ name: name, ok: true });
+        } catch (e) {
+          results.push({ name: name, ok: false, error: e.message });
+        }
+      }
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || 'Assertion failed');
+      }
+      function assertClose(actual, expected, tol, msg) {
+        if (Math.abs(actual - expected) > tol) {
+          throw new Error((msg || 'Expected close') + ': got ' + actual + ', expected ' + expected);
+        }
+      }
+
+      const ELEMENTS = window.Valence.ELEMENTS;
+      const Chem = window.Valence.Chemistry;
+
+      test('118 elements complete, contiguous, unique grid positions and exact shell electron sums', function () {
+        assert(ELEMENTS.length === 118, 'Expected 118 elements, got ' + ELEMENTS.length);
+        const coords = new Set();
+        const syms = new Set();
+        for (let i = 0; i < 118; i++) {
+          const el = ELEMENTS[i];
+          assert(el.number === i + 1, 'Expected Z=' + (i + 1) + ', got ' + el.number);
+          assert(!syms.has(el.symbol), 'Duplicate symbol ' + el.symbol);
+          syms.add(el.symbol);
+          const key = el.xpos + ',' + el.ypos;
+          assert(!coords.has(key), 'Duplicate grid position ' + key + ' at ' + el.symbol);
+          coords.add(key);
+          const shellSum = el.shells.reduce(function (a, b) { return a + b; }, 0);
+          assert(shellSum === el.number, el.symbol + ' shells sum ' + shellSum + ' != ' + el.number);
+          assert(el.mass > 0, el.symbol + ' mass must be positive');
+          assert(Boolean(window.Valence.CATEGORIES[el.category]), 'Unknown category ' + el.category);
+        }
+      });
+
+      test('Formula parser: simple, brackets, hydrates, ions, and electrons', function () {
+        const h2o = Chem.parseFormula('H2O');
+        assert(h2o.counts.H === 2 && h2o.counts.O === 1, 'H2O counts');
+        assertClose(h2o.mass, 18.015, 0.005, 'H2O mass');
+
+        const hydrate = Chem.parseFormula('CuSO4·5H2O');
+        assert(hydrate.counts.Cu === 1 && hydrate.counts.S === 1 && hydrate.counts.O === 9 && hydrate.counts.H === 10, 'Hydrate counts');
+        assertClose(hydrate.mass, 249.685, 0.05, 'CuSO4·5H2O mass');
+
+        const complex = Chem.parseFormula('K3[Fe(CN)6]');
+        assert(complex.counts.K === 3 && complex.counts.Fe === 1 && complex.counts.C === 6 && complex.counts.N === 6, 'Complex counts');
+
+        const permanganate = Chem.parseFormula('MnO4-');
+        assert(permanganate.counts.Mn === 1 && permanganate.counts.O === 4 && permanganate.charge === -1, 'MnO4- ion');
+
+        const iron3 = Chem.parseFormula('Fe^3+');
+        assert(iron3.counts.Fe === 1 && iron3.charge === 3, 'Fe^3+ ion');
+
+        const eMinus = Chem.parseFormula('e-');
+        assert(eMinus.isElectron && eMinus.charge === -1, 'Electron');
+
+        let threw = false;
+        try { Chem.parseFormula('Xx2O3'); } catch (_e) { threw = true; }
+        assert(threw, 'Unknown symbol should throw');
+      });
+
+      test('Equation balancer: combustion, thermite, redox, polyatomic, and ionic charge balance', function () {
+        const rust = Chem.balanceEquation('Fe + O2 -> Fe2O3');
+        assert(rust.balancedText === '4Fe + 3O2 -> 2Fe2O3', 'Got ' + rust.balancedText);
+
+        const propane = Chem.balanceEquation('C3H8 + O2 -> CO2 + H2O');
+        assert(propane.balancedText === 'C3H8 + 5O2 -> 3CO2 + 4H2O', 'Got ' + propane.balancedText);
+
+        const kmno4 = Chem.balanceEquation('KMnO4 + HCl -> KCl + MnCl2 + H2O + Cl2');
+        assert(kmno4.balancedText === '2KMnO4 + 16HCl -> 2KCl + 2MnCl2 + 8H2O + 5Cl2', 'Got ' + kmno4.balancedText);
+
+        const ionic = Chem.balanceEquation('MnO4- + Fe^2+ + H+ -> Mn^2+ + Fe^3+ + H2O');
+        assert(ionic.balancedText === 'MnO4- + 5Fe^2+ + 8H+ -> Mn^2+ + 5Fe^3+ + 4H2O', 'Got ' + ionic.balancedText);
+
+        const acidBase = Chem.balanceEquation('Ca(OH)2 + H3PO4 -> Ca3(PO4)2 + H2O');
+        assert(acidBase.balancedText === '3Ca(OH)2 + 2H3PO4 -> Ca3(PO4)2 + 6H2O', 'Got ' + acidBase.balancedText);
+
+        const compactIon = Chem.balanceEquation('H++OH-->H2O');
+        assert(compactIon.balancedText === 'H+ + OH- -> H2O', 'Got ' + compactIon.balancedText);
+      });
+
+      test('Stoichiometry & limiting reagent calculation', function () {
+        const eq = Chem.balanceEquation('H2 + O2 -> H2O');
+        const res = Chem.solveStoichiometry(eq, [
+          { amount: '2.0', unit: 'mol' },
+          { amount: '2.0', unit: 'mol' }
+        ], { actualGrams: 18.015, productIndex: 0 });
+        assert(res.reactants[0].isLimiting === true, 'H2 should be limiting');
+        assert(res.reactants[1].isLimiting === false, 'O2 should be excess');
+        assertClose(res.reactants[1].excessMoles, 1.0, 1e-6, 'O2 excess moles');
+        assertClose(res.products[0].yieldMoles, 2.0, 1e-6, 'H2O yield moles');
+        assertClose(res.percentYield, 50.0, 0.05, 'Percent yield');
+      });
+
+      test('Molecule graph Hill formula, DBE, and 3D geometry lift', function () {
+        const benzeneAtoms = [
+          { id: 1, symbol: 'C', x: 100, y: 100 }, { id: 2, symbol: 'C', x: 150, y: 100 },
+          { id: 3, symbol: 'C', x: 175, y: 145 }, { id: 4, symbol: 'C', x: 150, y: 190 },
+          { id: 5, symbol: 'C', x: 100, y: 190 }, { id: 6, symbol: 'C', x: 75, y: 145 },
+          { id: 7, symbol: 'H', x: 100, y: 60 }, { id: 8, symbol: 'H', x: 150, y: 60 },
+          { id: 9, symbol: 'H', x: 215, y: 145 }, { id: 10, symbol: 'H', x: 150, y: 230 },
+          { id: 11, symbol: 'H', x: 100, y: 230 }, { id: 12, symbol: 'H', x: 35, y: 145 }
+        ];
+        const benzeneBonds = [
+          { a: 1, b: 2, order: 2 }, { a: 2, b: 3, order: 1 }, { a: 3, b: 4, order: 2 },
+          { a: 4, b: 5, order: 1 }, { a: 5, b: 6, order: 2 }, { a: 6, b: 1, order: 1 },
+          { a: 1, b: 7, order: 1 }, { a: 2, b: 8, order: 1 }, { a: 3, b: 9, order: 1 },
+          { a: 4, b: 10, order: 1 }, { a: 5, b: 11, order: 1 }, { a: 6, b: 12, order: 1 }
+        ];
+        const info = Chem.analyzeMolecule(benzeneAtoms, benzeneBonds);
+        assert(info.formulaText === 'C6H6', 'Hill formula ' + info.formulaText);
+        assert(info.dbe === 4, 'Benzene DBE should be 4, got ' + info.dbe);
+        assert(info.valenceWarnings.length === 0, 'No valence warnings expected');
+        const lifted = Chem.liftMoleculeTo3D(benzeneAtoms, benzeneBonds);
+        assert(lifted.length === 12, '3D lifted count');
+      });
+
+      test('Titration charge-balance pH solver accuracy across strong/weak regimes', function () {
+        const hclCfg = { mode: 'strong-acid', pka: null, analyteConc: 0.10, analyteVolMl: 25, titrantConc: 0.10, indicatorKey: 'phenolphthalein' };
+        assertClose(Chem.computeTitrationPH(hclCfg, 0), 1.00, 0.01, '0.10 M HCl initial pH');
+        assertClose(Chem.computeTitrationPH(hclCfg, 25), 7.00, 0.01, 'Strong acid equivalence pH');
+
+        const aceticCfg = { mode: 'weak-acid', pka: 4.756, analyteConc: 0.10, analyteVolMl: 25, titrantConc: 0.10, indicatorKey: 'phenolphthalein' };
+        assertClose(Chem.computeTitrationPH(aceticCfg, 12.5), 4.756, 0.02, 'Acetic acid half-eq pH ≈ pKa');
+        assertClose(Chem.computeTitrationPH(aceticCfg, 25), 8.72, 0.05, 'Acetic acid equivalence pH');
+
+        const nh3Cfg = { mode: 'weak-base', pka: 9.25, analyteConc: 0.10, analyteVolMl: 25, titrantConc: 0.10, indicatorKey: 'methylorange' };
+        assertClose(Chem.computeTitrationPH(nh3Cfg, 25), 5.28, 0.05, 'NH3 + HCl equivalence pH');
+      });
+
+      test('Vietnamese and English i18n coverage for all UI keys and 118 elements', function () {
+        const I18n = window.Valence.I18n;
+        const prevLang = I18n.getLang();
+        try {
+          const enKeys = Object.keys(I18n.UI_STRINGS.en);
+          const viStrings = I18n.UI_STRINGS.vi;
+          enKeys.forEach(function (k) {
+            assert(typeof viStrings[k] === 'string' && viStrings[k].length > 0, 'Missing Vietnamese key: ' + k);
+          });
+          Object.keys(window.Valence.CATEGORIES).forEach(function (cat) {
+            assert(typeof I18n.CATEGORIES_VI[cat] === 'string' && I18n.CATEGORIES_VI[cat].length > 0, 'Missing Vietnamese category: ' + cat);
+          });
+          for (let z = 1; z <= 118; z++) {
+            assert(typeof I18n.ELEMENT_NAMES_VI[z] === 'string' && I18n.ELEMENT_NAMES_VI[z].length > 0, 'Missing VI name Z=' + z);
+            assert(typeof I18n.ELEMENT_SUMMARIES_VI[z] === 'string' && I18n.ELEMENT_SUMMARIES_VI[z].length > 0, 'Missing VI summary Z=' + z);
+          }
+
+          I18n.setLang('vi');
+          assert(I18n.getElementName(window.Valence.ELEMENT_BY_NUMBER[79]) === 'Vàng', 'Gold VI name');
+          let viErr = '';
+          try { Chem.parseFormula('Xx'); } catch (e) { viErr = e.message; }
+          assert(viErr.indexOf('Ký hiệu nguyên tố không hợp lệ') !== -1, 'VI error message: ' + viErr);
+
+          const titState = Chem.computeTitrationState({
+            mode: 'weak-acid', pka: 4.756, analyteConc: 0.10, analyteVolMl: 25, titrantConc: 0.10, indicatorKey: 'phenolphthalein'
+          }, 0);
+          assert(titState.solutionColorName === 'Không màu', 'VI indicator color: ' + titState.solutionColorName);
+        } finally {
+          I18n.setLang(prevLang);
+        }
+      });
+
+      const listEl = document.getElementById('results');
+      let passed = 0;
+      results.forEach(function (r) {
+        const li = document.createElement('li');
+        li.className = r.ok ? 'ok' : 'err';
+        li.textContent = r.name + (r.ok ? '' : ' -> ' + r.error);
+        listEl.appendChild(li);
+        if (r.ok) passed++;
+      });
+
+      const summaryEl = document.getElementById('summary');
+      const allPassed = passed === results.length;
+      summaryEl.className = 'summary ' + (allPassed ? 'pass' : 'fail');
+      summaryEl.textContent = passed + ' / ' + results.length + ' test suites passed';
+      document.title = (allPassed ? 'ALL PASS' : 'FAIL') + ' — Valence Tests';
+    });
+  </script>
+</body>
+</html>
